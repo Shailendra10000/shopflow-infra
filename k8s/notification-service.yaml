@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+spec:
+  replicas: 2                                  # run 2 copies (2 pods)
+  selector:
+    matchLabels:
+      app: notification-service
+  template:
+    metadata:
+      labels:
+        app: notification-service
+    spec:
+      containers:
+        - name: notification-service
+          image: notification-service:1.0      # the image you built
+          imagePullPolicy: Never               # use the image on this laptop, don't download
+          env:
+            - name: KAFKA_SERVERS              # fills in ${KAFKA_SERVERS:...} in application.properties
+              value: kafka:9092
