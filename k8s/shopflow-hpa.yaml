@@ -1,0 +1,22 @@
+# HPA: "keep ShopFlow's average CPU around 50%, using between 1 and 3 pods"
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: shopflow
+spec:
+  scaleTargetRef:                      # WHICH app to scale
+    apiVersion: apps/v1
+    kind: Deployment
+    name: shopflow
+  minReplicas: 1                       # never fewer than 1 pod
+  maxReplicas: 3                       # never more than 3 pods
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50       # target: 50% of each pod's CPU request
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300   # wait 60 s of low load before removing pods (default is 300 s)

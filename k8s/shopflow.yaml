@@ -4,7 +4,7 @@ kind: Deployment
 metadata:
   name: shopflow
 spec:
-  replicas: 1                                    # 1 copy for now (see chat: the JWT key)
+  # no "replicas:" line here anymore: the HPA decides how many pods run
   selector:
     matchLabels:
       app: shopflow
@@ -19,6 +19,12 @@ spec:
           imagePullPolicy: Never                 # use the image on this laptop
           ports:
             - containerPort: 8080
+          resources:                             # NEW: what each pod asks for
+            requests:
+              cpu: 250m                          # 250m = a quarter of one CPU; HPA's 50% is measured against this
+              memory: 512Mi
+            limits:
+              memory: 1Gi                        # hard memory cap (no CPU limit, so the JVM can use spare CPU)
           env:
             - name: KAFKA_SERVERS                # change 1: Kafka inside the cluster
               value: kafka:9092
@@ -33,6 +39,33 @@ spec:
                   key: DB_PASSWORD
             - name: INVENTORY_URL                # change 4: inventory inside the cluster
               value: http://inventory-service:8081
+            - name: JWT_SECRET                   # the same JWT key for every pod, from a Secret
+              valueFrom:
+                secretKeyRef:
+                  name: shopflow-jwt
+                  key: JWT_SECRET
+          # --- Probes: how Kubernetes checks ShopFlow's health ---
+          startupProbe:                          # "have you finished starting?"
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 10                    # ask every 10 s
+            timeoutSeconds: 5                    # wait up to 5 s for an answer (default is 1 s)
+            failureThreshold: 30                 # allow up to 30 x 10 s = 5 minutes to start
+          readinessProbe:                        # "can I send you traffic?"
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5                    # a slow answer is not a "no" (default is 1 s)
+            failureThreshold: 3                  # 3 "no"s in a row -> stop sending traffic
+          livenessProbe:                         # "are you still alive?"
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5                    # busy is not dead: be generous before restarting
+            failureThreshold: 3                  # 3 "no"s in a row -> restart the container
 ---
 # 2) Service: the name "shopflow" inside the cluster -> shopflow:8080
 apiVersion: v1
