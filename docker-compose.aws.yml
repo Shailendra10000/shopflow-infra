@@ -35,16 +35,14 @@ services:
     restart: unless-stopped
 
   inventory-service:
-    build: ../inventory-service
-    image: inventory-service:1.0
+    image: 944870884752.dkr.ecr.us-east-2.amazonaws.com/inventory-service:latest
     container_name: inventory-service
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
     restart: unless-stopped
 
   notification-service:
-    build: ../notification-service
-    image: notification-service:1.0
+    image: 944870884752.dkr.ecr.us-east-2.amazonaws.com/notification-service:latest
     container_name: notification-service
     environment:
       KAFKA_SERVERS: kafka:9092
