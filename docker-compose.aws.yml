@@ -1,0 +1,81 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: postgres
+    environment:
+      POSTGRES_DB: shopflow
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shopflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms512m"
+    restart: unless-stopped
+
+  inventory-service:
+    build: ../inventory-service
+    image: inventory-service:1.0
+    container_name: inventory-service
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+    restart: unless-stopped
+
+  notification-service:
+    build: ../notification-service
+    image: notification-service:1.0
+    container_name: notification-service
+    environment:
+      KAFKA_SERVERS: kafka:9092
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+    depends_on:
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  shopflow:
+    build: ../shopflow-backend
+    image: shopflow:1.0
+    container_name: shopflow
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/shopflow
+      DB_USERNAME: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+      KAFKA_SERVERS: kafka:9092
+      INVENTORY_URL: http://inventory-service:8081
+      JWT_SECRET: ${JWT_SECRET}
+      JAVA_TOOL_OPTIONS: "-Xmx768m"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pgdata:
