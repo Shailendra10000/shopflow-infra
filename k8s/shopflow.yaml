@@ -1,10 +1,9 @@
-# 1) Deployment: "keep 1 copy of ShopFlow running, with these settings"
+# 1) Deployment: runs ShopFlow (the HPA decides how many copies)
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: shopflow
 spec:
-  # no "replicas:" line here anymore: the HPA decides how many pods run
   selector:
     matchLabels:
       app: shopflow
@@ -15,64 +14,66 @@ spec:
     spec:
       containers:
         - name: shopflow
-          image: shopflow:1.0                    # the image you built
-          imagePullPolicy: Never                 # use the image on this laptop
+          image: 944870884752.dkr.ecr.us-east-2.amazonaws.com/shopflow:latest   # CHANGED: from ECR
+          imagePullPolicy: Always                    # CHANGED
           ports:
             - containerPort: 8080
-          resources:                             # NEW: what each pod asks for
+          resources:
             requests:
-              cpu: 250m                          # 250m = a quarter of one CPU; HPA's 50% is measured against this
+              cpu: 250m
               memory: 512Mi
             limits:
-              memory: 1Gi                        # hard memory cap (no CPU limit, so the JVM can use spare CPU)
+              memory: 1Gi
           env:
-            - name: KAFKA_SERVERS                # change 1: Kafka inside the cluster
+            - name: KAFKA_SERVERS
               value: kafka:9092
-            - name: DB_URL                       # change 2: Postgres on your laptop, seen from a pod
-              value: jdbc:postgresql://host.docker.internal:5432/shopflow
+            - name: DB_URL                            # CHANGED: Postgres inside the cluster
+              value: jdbc:postgresql://postgres:5432/shopflow
             - name: DB_USERNAME
               value: postgres
-            - name: DB_PASSWORD                  # change 3: the password, from the Secret
+            - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: shopflow-db
                   key: DB_PASSWORD
-            - name: INVENTORY_URL                # change 4: inventory inside the cluster
+            - name: INVENTORY_URL
               value: http://inventory-service:8081
-            - name: JWT_SECRET                   # the same JWT key for every pod, from a Secret
+            - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: shopflow-jwt
                   key: JWT_SECRET
-          # --- Probes: how Kubernetes checks ShopFlow's health ---
-          startupProbe:                          # "have you finished starting?"
+            - name: JAVA_TOOL_OPTIONS                 # NEW: keep Java under the 1Gi limit
+              value: "-Xmx768m"
+          startupProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8080
-            periodSeconds: 10                    # ask every 10 s
-            timeoutSeconds: 5                    # wait up to 5 s for an answer (default is 1 s)
-            failureThreshold: 30                 # allow up to 30 x 10 s = 5 minutes to start
-          readinessProbe:                        # "can I send you traffic?"
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8080
             periodSeconds: 10
-            timeoutSeconds: 5                    # a slow answer is not a "no" (default is 1 s)
-            failureThreshold: 3                  # 3 "no"s in a row -> stop sending traffic
-          livenessProbe:                         # "are you still alive?"
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8080
             periodSeconds: 10
-            timeoutSeconds: 5                    # busy is not dead: be generous before restarting
-            failureThreshold: 3                  # 3 "no"s in a row -> restart the container
+            timeoutSeconds: 5
+            failureThreshold: 3
 ---
-# 2) Service: the name "shopflow" inside the cluster -> shopflow:8080
+# 2) Service: the name "shopflow", AND a door to the outside on port 8080
 apiVersion: v1
 kind: Service
 metadata:
   name: shopflow
 spec:
+  type: LoadBalancer          # CHANGED: k3s opens port 8080 on the server itself
   selector:
     app: shopflow
   ports:
