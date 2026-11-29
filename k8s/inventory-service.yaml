@@ -15,10 +15,19 @@ spec:
     spec:
       containers:
         - name: inventory-service
-          image: inventory-service:1.0
-          imagePullPolicy: Never
+          image: 944870884752.dkr.ecr.us-east-2.amazonaws.com/inventory-service:latest   # CHANGED: from ECR
+          imagePullPolicy: Always          # CHANGED: always check ECR for the newest image
           ports:
             - containerPort: 8081
+          env:
+            - name: JAVA_TOOL_OPTIONS      # NEW: cap Java's memory, same as in Compose
+              value: "-Xmx256m"
+          resources:                       # NEW: what the pod asks for, and its hard limit
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
 ---
 # 2) Service: a fixed name other apps can call -> http://inventory-service:8081
 apiVersion: v1
