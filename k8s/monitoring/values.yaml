@@ -1,0 +1,31 @@
+# Trimmed kube-prometheus-stack for one small k3s server
+
+prometheus:
+  prometheusSpec:
+    retention: 2d                 # keep only 2 days of data (saves disk + RAM)
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits:   { memory: 768Mi }
+    # watch ServiceMonitors in ALL namespaces (needed for our apps in O3)
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { memory: 32Mi }
+      limits:   { memory: 64Mi }
+
+grafana:
+  service:
+    type: ClusterIP               # NOT public; we tunnel in (O2)
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { memory: 256Mi }
+
+# k3s bundles these inside one process, so they can't be scraped.
+# Turning them off avoids fake "target down" alerts.
+kubeEtcd:              { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler:         { enabled: false }
+kubeProxy:             { enabled: false }
