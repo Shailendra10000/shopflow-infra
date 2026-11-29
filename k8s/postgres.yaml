@@ -1,0 +1,67 @@
+# 1) Service: gives Postgres the name "postgres" inside the cluster -> postgres:5432
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  clusterIP: None              # "headless": the name points straight at the Postgres pod
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+---
+# 2) StatefulSet: runs Postgres with its own permanent disk
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: shopflow
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_PASSWORD          # same secret ShopFlow uses
+              valueFrom:
+                secretKeyRef:
+                  name: shopflow-db
+                  key: DB_PASSWORD
+            - name: PGDATA                     # keep data in a subfolder of the disk
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:                      # "ready for connections?"
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "shopflow"]
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+  volumeClaimTemplates:                        # ask for a permanent disk
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path           # k3s's built-in disk provider
+        resources:
+          requests:
+            storage: 5Gi
