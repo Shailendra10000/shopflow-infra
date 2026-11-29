@@ -20,8 +20,10 @@ grafana:
   service:
     type: ClusterIP               # NOT public; we tunnel in (O2)
   resources:
-    requests: { cpu: 50m, memory: 128Mi }
-    limits:   { memory: 256Mi }
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { memory: 512Mi }   # Grafana 13 needs more than 256Mi
+  livenessProbe:
+    initialDelaySeconds: 180      # give first-time setup 3 min before health checks
 
 # k3s bundles these inside one process, so they can't be scraped.
 # Turning them off avoids fake "target down" alerts.
