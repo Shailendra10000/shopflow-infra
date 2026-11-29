@@ -55,8 +55,7 @@ services:
     restart: unless-stopped
 
   shopflow:
-    build: ../shopflow-backend
-    image: shopflow:1.0
+    image: 944870884752.dkr.ecr.us-east-2.amazonaws.com/shopflow:latest
     container_name: shopflow
     ports:
       - "8080:8080"
