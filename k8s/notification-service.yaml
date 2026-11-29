@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: notification-service
 spec:
-  replicas: 2                                  # run 2 copies (2 pods)
+  replicas: 2                                    # 2 copies share the Kafka work
   selector:
     matchLabels:
       app: notification-service
@@ -14,8 +14,16 @@ spec:
     spec:
       containers:
         - name: notification-service
-          image: notification-service:1.0      # the image you built
-          imagePullPolicy: Never               # use the image on this laptop, don't download
+          image: 944870884752.dkr.ecr.us-east-2.amazonaws.com/notification-service:latest   # CHANGED: from ECR
+          imagePullPolicy: Always                # CHANGED
           env:
-            - name: KAFKA_SERVERS              # fills in ${KAFKA_SERVERS:...} in application.properties
+            - name: KAFKA_SERVERS                # fills ${KAFKA_SERVERS} in application.properties
               value: kafka:9092
+            - name: JAVA_TOOL_OPTIONS            # NEW: memory cap
+              value: "-Xmx256m"
+          resources:                             # NEW
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
