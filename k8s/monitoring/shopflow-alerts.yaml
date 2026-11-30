@@ -1,0 +1,55 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: shopflow-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring          # REQUIRED: Prometheus only loads rules with this label
+spec:
+  groups:
+    - name: shopflow
+      rules:
+
+        # 1. App is down (or Prometheus can't reach it)
+        - alert: ShopFlowDown
+          expr: absent(up{job="default/shopflow-apps"} == 1)
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ShopFlow is DOWN"
+            description: "No healthy shopflow pod has been reachable for 1 minute."
+
+        # 2. Possible brute-force attack
+        - alert: TooManyFailedLogins
+          expr: sum(rate(http_server_requests_seconds_count{application="shopflow-demo", uri="/auth/login", status="401"}[2m])) > 0.5
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Many failed logins on ShopFlow"
+            description: "More than 0.5 failed logins/sec for 1 minute. Possible brute-force attack."
+
+        # 3. App is throwing server errors
+        - alert: HighErrorRate
+          expr: |
+            sum(rate(http_server_requests_seconds_count{application="shopflow-demo", status=~"5.."}[5m]))
+              /
+            sum(rate(http_server_requests_seconds_count{application="shopflow-demo"}[5m])) > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ShopFlow 5xx error rate above 5%"
+            description: "More than 5% of requests are failing with server errors."
+
+        # 4. App is slow
+        - alert: SlowResponses
+          expr: |
+            histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{application="shopflow-demo", uri!~"/actuator.*"}[5m]))) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ShopFlow p95 response time above 500 ms"
+            description: "95% of requests are slower than 500 ms for 5 minutes."
