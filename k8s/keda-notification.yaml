@@ -1,0 +1,19 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: notification-service-scaler
+  namespace: default
+spec:
+  scaleTargetRef:
+    name: notification-service        # the Deployment KEDA controls
+  minReplicaCount: 1                  # never fewer than 1 pod
+  maxReplicaCount: 3                  # never more than 3 (= 3 partitions)
+  pollingInterval: 15                 # check the lag every 15 seconds
+  cooldownPeriod: 60                  # wait 60 s of calm before scaling down
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: kafka.default.svc.cluster.local:9092
+        consumerGroup: notification-service
+        topic: order-placed
+        lagThreshold: "10"            # about 1 pod per 10 waiting messages
