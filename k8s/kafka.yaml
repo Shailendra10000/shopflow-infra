@@ -39,7 +39,7 @@ spec:
             - name: KAFKA_LISTENERS                    # the doors Kafka opens
               value: "PLAINTEXT://:9092,CONTROLLER://:9093"
             - name: KAFKA_ADVERTISED_LISTENERS         # the directions Kafka gives callers
-              value: "PLAINTEXT://kafka:9092"
+              value: "PLAINTEXT://kafka.default.svc.cluster.local:9092"
             - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
               value: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
             - name: KAFKA_CONTROLLER_LISTENER_NAMES
