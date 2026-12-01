@@ -64,3 +64,15 @@ resource "aws_lb_target_group_attachment" "shopflow" {
   target_id        = aws_instance.shopflow.id   # the server from ec2.tf
   port             = 8080
 }
+
+# Stage D: listen on port 80 and forward to our target group
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.shopflow.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type             = "forward"                          # send it on
+    target_group_arn = aws_lb_target_group.shopflow.arn   # to our server list
+  }
+}
