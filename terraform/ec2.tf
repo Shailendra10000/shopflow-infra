@@ -20,7 +20,16 @@ resource "aws_security_group" "shopflow" {
     cidr_blocks = ["73.102.173.140/32"]
   }
 
-  egress {                      # AWS default: server may call out anywhere
+  # Stage E (NEW): let the load balancer reach the app on 8080
+  ingress {
+    description     = "From the load balancer"
+    from_port       = 8080
+    to_port         = 8080
+    protocol        = "tcp"
+    security_groups = [aws_security_group.alb.id]   # trust the ALB's firewall, not an IP
+  }
+
+  egress {
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
