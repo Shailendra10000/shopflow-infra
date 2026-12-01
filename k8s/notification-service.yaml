@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: notification-service
 spec:
-  replicas: 2                                    # 2 copies share the Kafka work
+  # replicas removed: KEDA now decides how many pods (1 to 3)
   selector:
     matchLabels:
       app: notification-service
@@ -14,14 +14,16 @@ spec:
     spec:
       containers:
         - name: notification-service
-          image: 944870884752.dkr.ecr.us-east-2.amazonaws.com/notification-service:latest   # CHANGED: from ECR
-          imagePullPolicy: Always                # CHANGED
+          image: 944870884752.dkr.ecr.us-east-2.amazonaws.com/notification-service:latest
+          imagePullPolicy: Always
           env:
             - name: KAFKA_SERVERS                # fills ${KAFKA_SERVERS} in application.properties
               value: kafka:9092
-            - name: JAVA_TOOL_OPTIONS            # NEW: memory cap
+            - name: JAVA_TOOL_OPTIONS            # memory cap
               value: "-Xmx256m"
-          resources:                             # NEW
+            - name: SIMULATED_DELAY_MS           # NEW: pretend each message takes 200 ms (like an email API)
+              value: "200"
+          resources:
             requests:
               cpu: 100m
               memory: 256Mi
