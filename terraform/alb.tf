@@ -40,3 +40,27 @@ resource "aws_lb" "shopflow" {
 output "alb_dns_name" {
   value = aws_lb.shopflow.dns_name              # the ALB's permanent address
 }
+
+# Stage C: the list of servers behind the ALB, and how to check them
+resource "aws_lb_target_group" "shopflow" {
+  name        = "shopflow-tg"
+  port        = 8080                         # targets listen on 8080
+  protocol    = "HTTP"
+  vpc_id      = aws_security_group.shopflow.vpc_id
+  target_type = "instance"                   # targets are EC2 instances
+
+  health_check {
+    path                = "/actuator/health" # your Spring Boot health endpoint
+    matcher             = "200"              # healthy = HTTP 200
+    interval            = 30                 # check every 30 s
+    healthy_threshold   = 2                  # 2 passes in a row = healthy
+    unhealthy_threshold = 3                  # 3 fails in a row = unhealthy
+  }
+}
+
+# Stage C: put our EC2 server in the list
+resource "aws_lb_target_group_attachment" "shopflow" {
+  target_group_arn = aws_lb_target_group.shopflow.arn
+  target_id        = aws_instance.shopflow.id   # the server from ec2.tf
+  port             = 8080
+}
