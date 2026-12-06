@@ -1,31 +1,34 @@
-# ---------- The 3 apps and their GitHub details ----------
+# ---------- Shared values ----------
 locals {
   account_id  = "944870884752"
   region      = "us-east-2"
   instance_id = "i-0cdc07fe8fd52cf82"
-  gh_owner    = "Shailendra10000@155706663"   # GitHub owner name @ immutable owner ID
+  gh_owner    = "Shailendra10000@155706663"
 
   apps = {
     "shopflow" = {
-      repo    = "shopflow-backend"
-      repo_id = "1409322735"
-      branch  = "main"
-      role    = "shopflow-github-deploy"
-      policy  = "shopflow-deploy-permissions"
+      repo      = "shopflow-backend"
+      repo_id   = "1409322735"
+      branch    = "main"
+      role      = "shopflow-github-deploy"
+      policy    = "shopflow-deploy-permissions"
+      ecr_repos = ["shopflow", "shopflow-gateway"]     # NEW: this pipeline builds both images
     }
     "inventory-service" = {
-      repo    = "inventory-service"
-      repo_id = "1421194278"
-      branch  = "master"
-      role    = "inventory-service-github-deploy"
-      policy  = "inventory-service-deploy-permissions"
+      repo      = "inventory-service"
+      repo_id   = "1421194278"
+      branch    = "master"
+      role      = "inventory-service-github-deploy"
+      policy    = "inventory-service-deploy-permissions"
+      ecr_repos = ["inventory-service"]                # NEW: same access as before
     }
     "notification-service" = {
-      repo    = "notification-service"
-      repo_id = "1469772617"
-      branch  = "main"
-      role    = "notification-service-github-deploy"
-      policy  = "notification-service-deploy-permissions"
+      repo      = "notification-service"
+      repo_id   = "1469772617"
+      branch    = "main"
+      role      = "notification-service-github-deploy"
+      policy    = "notification-service-deploy-permissions"
+      ecr_repos = ["notification-service"]             # NEW: same access as before
     }
   }
 }
@@ -36,7 +39,7 @@ resource "aws_iam_openid_connect_provider" "github" {
   client_id_list = ["sts.amazonaws.com"]
 }
 
-# ---------- 2) One deploy role per app, trusted only by its repo + branch ----------
+# ---------- 2) One deploy role per app, usable only by its own repo + branch ----------
 resource "aws_iam_role" "github_deploy" {
   for_each = local.apps
   name     = each.value.role
@@ -57,7 +60,7 @@ resource "aws_iam_role" "github_deploy" {
   })
 }
 
-# ---------- 3) What each deploy role may do (least privilege) ----------
+# ---------- 3) What each deploy role may do ----------
 resource "aws_iam_role_policy" "github_deploy" {
   for_each = local.apps
   name     = each.value.policy
@@ -73,7 +76,7 @@ resource "aws_iam_role_policy" "github_deploy" {
           "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart",
           "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"
         ]
-        Resource = aws_ecr_repository.app[each.key].arn      # only ITS OWN repository
+        Resource = [for r in each.value.ecr_repos : aws_ecr_repository.app[r].arn]   # NEW: only the repos this pipeline builds
       },
       {
         Effect = "Allow"
@@ -109,7 +112,7 @@ resource "aws_iam_role_policy_attachment" "ec2_ecr_read" {
 
 resource "aws_iam_role_policy" "ec2_secrets_read" {
   name = "shopflow-secrets-read"
-  role = aws_iam_role.ec2.name
+  role = aws_iam_role.ec2.id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -123,40 +126,4 @@ resource "aws_iam_role_policy" "ec2_secrets_read" {
 resource "aws_iam_instance_profile" "ec2" {
   name = "shopflow-ec2-role"
   role = aws_iam_role.ec2.name
-}
-
-# ---------- Adopt everything that already exists ----------
-import {
-  to = aws_iam_openid_connect_provider.github
-  id = "arn:aws:iam::944870884752:oidc-provider/token.actions.githubusercontent.com"
-}
-import {
-  for_each = local.apps
-  to       = aws_iam_role.github_deploy[each.key]
-  id       = each.value.role
-}
-import {
-  for_each = local.apps
-  to       = aws_iam_role_policy.github_deploy[each.key]
-  id       = "${each.value.role}:${each.value.policy}"
-}
-import {
-  to = aws_iam_role.ec2
-  id = "shopflow-ec2-role"
-}
-import {
-  to = aws_iam_role_policy_attachment.ec2_ssm
-  id = "shopflow-ec2-role/arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
-}
-import {
-  to = aws_iam_role_policy_attachment.ec2_ecr_read
-  id = "shopflow-ec2-role/arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
-}
-import {
-  to = aws_iam_role_policy.ec2_secrets_read
-  id = "shopflow-ec2-role:shopflow-secrets-read"
-}
-import {
-  to = aws_iam_instance_profile.ec2
-  id = "shopflow-ec2-role"
 }
