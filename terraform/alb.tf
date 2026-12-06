@@ -60,7 +60,19 @@ resource "aws_lb_target_group" "shopflow" {
 resource "aws_lb_target_group_attachment" "shopflow" {
   target_group_arn = aws_lb_target_group.shopflow.arn
   target_id        = aws_instance.shopflow.id
-  port             = 8080
+
+  # Was 8080, which reached the app directly. Now 80, so traffic arrives at Traefik and goes
+  # Traefik -> Ingress -> gateway -> app.
+  #
+  # Changed HERE and not on the target group above. An attachment's port overrides the target
+  # group's for that target, so this is a re-registration. Editing aws_lb_target_group.port
+  # would force the whole target group to be replaced, which collides with its fixed name and
+  # with the listener that references it.
+  #
+  # The health check needs no change: it has no port of its own, so it defaults to
+  # "traffic-port" and follows this value to 80. There it reaches the gateway's
+  # /actuator/health through Traefik, which answers 200.
+  port             = 80
 }
 
 # ===== Stage D: listener (port 80 -> target group) =====

@@ -29,6 +29,17 @@ resource "aws_security_group" "shopflow" {
     security_groups = [aws_security_group.alb.id]   # trust the ALB's firewall, not an IP
   }
 
+  # Stage F: the gateway's port. Traefik owns 80 on the node and forwards to the gateway,
+  # which forwards to the app. Source is the ALB's security group and never a CIDR: opening
+  # 80 to the internet would make the load balancer bypassable.
+  ingress {
+    description     = "HTTP (Traefik) from the load balancer"
+    from_port       = 80
+    to_port         = 80
+    protocol        = "tcp"
+    security_groups = [aws_security_group.alb.id]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
