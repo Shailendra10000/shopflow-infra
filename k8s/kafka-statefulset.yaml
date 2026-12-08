@@ -1,4 +1,8 @@
-# Kafka, single node, KRaft mode - now with a permanent disk.
+# Kafka, single node, KRaft mode - permanent disk (Phase 1) + login-required door (Phase 2).
+#
+# Note: a bank would use SASL_SSL (login + encryption with TLS certificates). We use
+# SASL_PLAINTEXT because there are no certificates yet. SCRAM never sends the password itself
+# over the wire, but the messages are not encrypted.
 #
 # Replaces kafka-deployment.yaml. The Deployment kept its data in the container's writable
 # layer, so every restart lost all topics, offsets - and, once we add SASL/SCRAM, every user
@@ -37,6 +41,9 @@ spec:
           ports:
             - name: plaintext
               containerPort: 9092
+            # NEW (Phase 2): the locked door. Clients must log in with SASL/SCRAM.
+            - name: sasl
+              containerPort: 9094
           env:
             - name: KAFKA_NODE_ID
               value: "1"
@@ -44,12 +51,21 @@ spec:
               value: broker,controller
             - name: KAFKA_CONTROLLER_QUORUM_VOTERS
               value: 1@localhost:9093
+            # Two client doors: 9092 (open, being retired) and 9094 (login required).
             - name: KAFKA_LISTENERS
-              value: PLAINTEXT://:9092,CONTROLLER://:9093
+              value: PLAINTEXT://:9092,CONTROLLER://:9093,SASL_PLAINTEXT://:9094
             - name: KAFKA_ADVERTISED_LISTENERS
-              value: PLAINTEXT://kafka.default.svc.cluster.local:9092
+              value: PLAINTEXT://kafka.default.svc.cluster.local:9092,SASL_PLAINTEXT://kafka.default.svc.cluster.local:9094
             - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
-              value: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+              value: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SASL_PLAINTEXT:SASL_PLAINTEXT
+            # NEW: the login method on the locked door - username + password, checked with SCRAM.
+            - name: KAFKA_SASL_ENABLED_MECHANISMS
+              value: SCRAM-SHA-512
+            # NEW: tells the 9094 listener to check logins against the SCRAM users Kafka stores.
+            # Env name = listener.name.sasl_plaintext.scram-sha-512.sasl.jaas.config, written the
+            # apache/kafka image's way: "." -> "_", "_" -> "__", "-" -> "___".
+            - name: KAFKA_LISTENER_NAME_SASL__PLAINTEXT_SCRAM___SHA___512_SASL_JAAS_CONFIG
+              value: org.apache.kafka.common.security.scram.ScramLoginModule required;
             - name: KAFKA_CONTROLLER_LISTENER_NAMES
               value: CONTROLLER
             - name: KAFKA_INTER_BROKER_LISTENER_NAME
