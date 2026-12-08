@@ -17,11 +17,26 @@ spec:
           image: 944870884752.dkr.ecr.us-east-2.amazonaws.com/notification-service:latest
           imagePullPolicy: Always
           env:
+            # NEW: Kafka through the locked door (9094), logging in as svc-notification.
+            # Username/password come from the k8s Secret kafka-svc-notification
+            # (copied from AWS Secrets Manager: shopflow/prod/kafka). No password in this file.
             - name: KAFKA_SERVERS                # fills ${KAFKA_SERVERS} in application.properties
-              value: kafka:9092
+              value: kafka:9094
+            - name: KAFKA_SECURITY_PROTOCOL
+              value: SASL_PLAINTEXT
+            - name: KAFKA_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: kafka-svc-notification
+                  key: KAFKA_USERNAME
+            - name: KAFKA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kafka-svc-notification
+                  key: KAFKA_PASSWORD
             - name: JAVA_TOOL_OPTIONS            # memory cap
               value: "-Xmx256m"
-            - name: SIMULATED_DELAY_MS           # NEW: pretend each message takes 200 ms (like an email API)
+            - name: SIMULATED_DELAY_MS           # pretend each message takes 200 ms (like an email API)
               value: "200"
           resources:
             requests:
