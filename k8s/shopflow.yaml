@@ -25,8 +25,23 @@ spec:
             limits:
               memory: 1Gi
           env:
+            # NEW: Kafka through the locked door (9094), logging in as svc-shopflow.
+            # The username/password come from the k8s Secret kafka-svc-shopflow
+            # (copied from AWS Secrets Manager: shopflow/prod/kafka). No password in this file.
             - name: KAFKA_SERVERS
-              value: kafka:9092
+              value: kafka:9094
+            - name: KAFKA_SECURITY_PROTOCOL
+              value: SASL_PLAINTEXT
+            - name: KAFKA_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: kafka-svc-shopflow
+                  key: KAFKA_USERNAME
+            - name: KAFKA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: kafka-svc-shopflow
+                  key: KAFKA_PASSWORD
             - name: DB_URL                            # CHANGED: Postgres inside the cluster
               value: jdbc:postgresql://postgres:5432/shopflow
             - name: DB_USERNAME
