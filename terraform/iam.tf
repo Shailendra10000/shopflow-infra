@@ -12,7 +12,7 @@ locals {
       branch    = "main"
       role      = "shopflow-github-deploy"
       policy    = "shopflow-deploy-permissions"
-      ecr_repos = ["shopflow", "shopflow-gateway"]     # NEW: this pipeline builds both images
+      ecr_repos = ["shopflow", "shopflow-gateway"]     # this pipeline builds both images
     }
     "inventory-service" = {
       repo      = "inventory-service"
@@ -20,7 +20,7 @@ locals {
       branch    = "master"
       role      = "inventory-service-github-deploy"
       policy    = "inventory-service-deploy-permissions"
-      ecr_repos = ["inventory-service"]                # NEW: same access as before
+      ecr_repos = ["inventory-service"]
     }
     "notification-service" = {
       repo      = "notification-service"
@@ -28,7 +28,7 @@ locals {
       branch    = "main"
       role      = "notification-service-github-deploy"
       policy    = "notification-service-deploy-permissions"
-      ecr_repos = ["notification-service"]             # NEW: same access as before
+      ecr_repos = ["notification-service"]
     }
   }
 }
@@ -76,7 +76,7 @@ resource "aws_iam_role_policy" "github_deploy" {
           "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart",
           "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"
         ]
-        Resource = [for r in each.value.ecr_repos : aws_ecr_repository.app[r].arn]   # NEW: only the repos this pipeline builds
+        Resource = [for r in each.value.ecr_repos : aws_ecr_repository.app[r].arn]   # only the repos this pipeline builds
       },
       {
         Effect = "Allow"
@@ -116,9 +116,12 @@ resource "aws_iam_role_policy" "ec2_secrets_read" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow"
-      Action   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
-      Resource = "arn:aws:secretsmanager:${local.region}:${local.account_id}:secret:shopflow/prod/app-*"
+      Effect = "Allow"
+      Action = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+      Resource = [
+        "arn:aws:secretsmanager:${local.region}:${local.account_id}:secret:shopflow/prod/app-*",
+        "arn:aws:secretsmanager:${local.region}:${local.account_id}:secret:shopflow/prod/kafka-*",   # NEW: Kafka passwords
+      ]
     }]
   })
 }
