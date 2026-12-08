@@ -1,3 +1,25 @@
+# KEDA's Kafka login: where to find svc-keda's credentials.
+# Reads the k8s Secret kafka-svc-keda (copied from AWS Secrets Manager: shopflow/prod/kafka).
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: keda-kafka-auth
+  namespace: default
+spec:
+  secretTargetRef:
+    - parameter: sasl               # lock type: scram_sha512
+      name: kafka-svc-keda
+      key: sasl
+    - parameter: username
+      name: kafka-svc-keda
+      key: KAFKA_USERNAME
+    - parameter: password
+      name: kafka-svc-keda
+      key: KAFKA_PASSWORD
+    - parameter: tls                # disable: no certificates yet
+      name: kafka-svc-keda
+      key: tls
+---
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
@@ -13,7 +35,9 @@ spec:
   triggers:
     - type: kafka
       metadata:
-        bootstrapServers: kafka.default.svc.cluster.local:9092
+        bootstrapServers: kafka.default.svc.cluster.local:9094   # CHANGED: locked door
         consumerGroup: notification-service
         topic: order-placed
         lagThreshold: "10"            # about 1 pod per 10 waiting messages
+      authenticationRef:              # NEW: log in as svc-keda
+        name: keda-kafka-auth
