@@ -81,17 +81,16 @@ spec:
               value: /var/lib/kafka/data   # data on the permanent disk
             - name: KAFKA_HEAP_OPTS
               value: "-Xms512m -Xmx512m"
-            # NEW (Phase 5): permissions (ACLs). Kafka now checks WHO may do WHAT on each topic.
+            # Phase 5: permissions (ACLs). Kafka checks WHO may do WHAT on each topic.
             - name: KAFKA_AUTHORIZER_CLASS_NAME
               value: org.apache.kafka.metadata.authorizer.StandardAuthorizer
             # Kafka's own internal traffic (controller + broker, no login) runs as "ANONYMOUS",
             # so it must be a super user or Kafka would lock itself out.
             - name: KAFKA_SUPER_USERS
               value: User:ANONYMOUS
-            # TEMPORARY safety net while we add ACLs: a topic/group with NO rules stays open.
-            # Set to "false" in the next step, once the ACLs are in place and tested.
+            # Phase 5c: deny by default. Every topic and group needs an explicit ACL.
             - name: KAFKA_ALLOW_EVERYONE_IF_NO_ACL_FOUND
-              value: "true"
+              value: "false"
           resources:
             requests:
               cpu: 200m
@@ -121,3 +120,4 @@ spec:
         resources:
           requests:
             storage: 5Gi
+
