@@ -11,6 +11,21 @@
 #
 # Same name (kafka), same labels (app: kafka) and same Service, so producers, consumers and
 # KEDA keep using kafka.default.svc.cluster.local:9092 without any change.
+---
+# The broker's login rules (JAAS). "KafkaServer" = rules for clients logging in TO this broker.
+# ScramLoginModule = check username/password against the SCRAM users Kafka stores.
+# No passwords in here: users are created separately and live in Kafka's metadata.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-jaas
+  namespace: default
+data:
+  kafka_server_jaas.conf: |
+    KafkaServer {
+      org.apache.kafka.common.security.scram.ScramLoginModule required;
+    };
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -61,11 +76,10 @@ spec:
             # NEW: the login method on the locked door - username + password, checked with SCRAM.
             - name: KAFKA_SASL_ENABLED_MECHANISMS
               value: SCRAM-SHA-512
-            # NEW: tells the 9094 listener to check logins against the SCRAM users Kafka stores.
-            # Env name = listener.name.sasl_plaintext.scram-sha-512.sasl.jaas.config, written the
-            # apache/kafka image's way: "." -> "_", "_" -> "__", "-" -> "___".
-            - name: KAFKA_LISTENER_NAME_SASL__PLAINTEXT_SCRAM___SHA___512_SASL_JAAS_CONFIG
-              value: org.apache.kafka.common.security.scram.ScramLoginModule required;
+            # NEW: where the login rules (JAAS file) are. The apache/kafka image refuses to start
+            # a SASL listener without this variable. The file comes from the ConfigMap below.
+            - name: KAFKA_OPTS
+              value: -Djava.security.auth.login.config=/etc/kafka/jaas/kafka_server_jaas.conf
             - name: KAFKA_CONTROLLER_LISTENER_NAMES
               value: CONTROLLER
             - name: KAFKA_INTER_BROKER_LISTENER_NAME
@@ -100,6 +114,13 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/kafka/data
+            - name: jaas
+              mountPath: /etc/kafka/jaas
+              readOnly: true
+      volumes:
+        - name: jaas
+          configMap:
+            name: kafka-jaas
   volumeClaimTemplates:
     - metadata:
         name: data
