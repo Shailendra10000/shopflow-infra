@@ -1,21 +1,32 @@
-# 1) Service: gives Kafka the name "kafka" inside the cluster -> kafka:9092
-apiVersion: v1
-kind: Service
-metadata:
-  name: kafka
-spec:
-  selector:
-    app: kafka
-  ports:
-    - port: 9092
-      targetPort: 9092
+# Kafka, single node, KRaft mode - permanent disk (Phase 1) + login-required door (Phase 2).
+#
+# Note: a bank would use SASL_SSL (login + encryption with TLS certificates). We use
+# SASL_PLAINTEXT because there are no certificates yet. SCRAM never sends the password itself
+# over the wire, but the messages are not encrypted.
 ---
-# 2) Deployment: "keep 1 copy of Kafka running"
+# The broker's login rules (JAAS). "KafkaServer" = rules for clients logging in TO this broker.
+# ScramLoginModule = check username/password against the SCRAM users Kafka stores.
+# No passwords in here: users are created separately and live in Kafka's metadata.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-jaas
+  namespace: default
+data:
+  kafka_server_jaas.conf: |
+    KafkaServer {
+      org.apache.kafka.common.security.scram.ScramLoginModule required;
+    };
+---
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: kafka
+  namespace: default
+  labels:
+    app: kafka
 spec:
+  serviceName: kafka
   replicas: 1
   selector:
     matchLabels:
@@ -25,29 +36,39 @@ spec:
       labels:
         app: kafka
     spec:
-      enableServiceLinks: false          # stop Kubernetes adding KAFKA_* variables that confuse Kafka
+      enableServiceLinks: false          # stop k8s injecting KAFKA_PORT-style variables
+      securityContext:
+        fsGroup: 1000                    # lets the Kafka user (uid 1000) write to the disk
       containers:
         - name: kafka
-          image: apache/kafka:3.9.0       # same ready-made image you use in Docker
+          image: apache/kafka:3.9.0
+          imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 9092
+            - name: plaintext
+              containerPort: 9092        # open door (retired in Phase 5)
+            - name: sasl
+              containerPort: 9094        # locked door (login required)
           env:
             - name: KAFKA_NODE_ID
               value: "1"
             - name: KAFKA_PROCESS_ROLES
-              value: "broker,controller"
-            - name: KAFKA_LISTENERS                    # the doors Kafka opens
-              value: "PLAINTEXT://:9092,CONTROLLER://:9093"
-            - name: KAFKA_ADVERTISED_LISTENERS         # the directions Kafka gives callers
-              value: "PLAINTEXT://kafka.default.svc.cluster.local:9092"
-            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
-              value: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT"
-            - name: KAFKA_CONTROLLER_LISTENER_NAMES
-              value: "CONTROLLER"
-            - name: KAFKA_INTER_BROKER_LISTENER_NAME
-              value: "PLAINTEXT"
+              value: broker,controller
             - name: KAFKA_CONTROLLER_QUORUM_VOTERS
-              value: "1@localhost:9093"
+              value: 1@localhost:9093
+            - name: KAFKA_LISTENERS
+              value: PLAINTEXT://:9092,CONTROLLER://:9093,SASL_PLAINTEXT://:9094
+            - name: KAFKA_ADVERTISED_LISTENERS
+              value: PLAINTEXT://kafka.default.svc.cluster.local:9092,SASL_PLAINTEXT://kafka.default.svc.cluster.local:9094
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,SASL_PLAINTEXT:SASL_PLAINTEXT
+            - name: KAFKA_SASL_ENABLED_MECHANISMS
+              value: SCRAM-SHA-512
+            - name: KAFKA_OPTS
+              value: -Djava.security.auth.login.config=/etc/kafka/jaas/kafka_server_jaas.conf
+            - name: KAFKA_CONTROLLER_LISTENER_NAMES
+              value: CONTROLLER
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: PLAINTEXT
             - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
               value: "1"
             - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
@@ -56,3 +77,36 @@ spec:
               value: "1"
             - name: KAFKA_NUM_PARTITIONS
               value: "3"
+            - name: KAFKA_LOG_DIRS
+              value: /var/lib/kafka/data   # data on the permanent disk
+            - name: KAFKA_HEAP_OPTS
+              value: "-Xms512m -Xmx512m"
+          resources:
+            requests:
+              cpu: 200m
+              memory: 768Mi
+            limits:
+              memory: 1Gi
+          readinessProbe:
+            tcpSocket:
+              port: 9092
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/kafka/data
+            - name: jaas
+              mountPath: /etc/kafka/jaas
+              readOnly: true
+      volumes:
+        - name: jaas
+          configMap:
+            name: kafka-jaas
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
